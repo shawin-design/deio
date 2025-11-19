@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Viewer - CFF Submissions</title>
+
+    <link rel="stylesheet" href="stylesss.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+</head>
+
+<body>
+
+    <div id="particles-js"></div>
+
+    <div class="login-box-wrapper" id="loginSectionWrapper">
+        <div id="loginSection" class="login-box">
+            <div class="scan-line"></div>
+            <h2>Admin Login</h2>
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button id="loginBtn">Login</button>
+        </div>
+    </div>
+
+    <div id="adminSection" style="display:none;">
+        <h2>📋 Submissions Viewer (Admin)</h2>
+        <p id="welcomeMsg"></p>
+
+        <div class="viewer-actions">
+            <input type="text" id="searchInput" class="search-bar" placeholder="Search by name, email, or contact method...">
+            <button id="refreshSubmissions" class="viewer-btn">🔄 Refresh</button>
+            <button id="exportBtn" class="viewer-btn">💾 Export JSON</button>
+            <button id="exportCsvBtn" class="viewer-btn">📋 Export CSV</button>
+            <button id="clearBtn" class="viewer-btn">⚠️ Clear Submissions</button>
+            <button id="logoutBtn" class="viewer-btn">🚪 Logout</button>
+        </div>
+
+        <div id="emptyState" class="empty-state">No submissions found.</div>
+
+        <div class="table-wrap">
+            <table id="submissionsTable">
+                <thead>
+                    <tr>
+                        <th data-key="name">Name</th>
+                        <th data-key="email">Email</th>
+                        <th data-key="phone">Phone</th>
+                        <th data-key="location">Location</th>
+                        <th data-key="age">Age group</th>
+                        <th data-key="contactMethod">Contact method</th>
+                        <th data-key="timestamp">Date saved</th>
+                    </tr>
+                </thead>
+                <tbody id="submissionsBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // --- JAVASCRIPT: PARTICLE.JS CONFIGURATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            particlesJS('particles-js', {
+                "particles": {
+                    "number": {
+                        "value": 80,
+                        "density": {
+                            "enable": true,
+                            "value_area": 800
+                        }
+                    },
+                    "color": {
+                        "value": "#00ffc8"
+                    },
+                    "shape": {
+                        "type": "polygon",
+                        "nb_sides": 6,
+                        "stroke": {
+                            "width": 1,
+                            "color": "#00ffc8"
+                        },
+                    },
+                    "opacity": {
+                        "value": 0.5,
+                        "random": true
+                    },
+                    "size": {
+                        "value": 3,
+                        "random": true
+                    },
+                    "line_linked": {
+                        "enable": true,
+                        "distance": 150,
+                        "color": "#00ffc8",
+                        "opacity": 0.4,
+                        "width": 1
+                    },
+                    "move": {
+                        "enable": true,
+                        "speed": 2,
+                        "direction": "none",
+                        "random": true,
+                        "straight": false,
+                        "out_mode": "out",
+                    }
+                },
+                "interactivity": {
+                    "detect_on": "canvas",
+                    "events": {
+                        "onhover": {
+                            "enable": true,
+                            "mode": "grab"
+                        },
+                        "resize": true
+                    }
+                },
+                "retina_detect": true
+            });
+        });
+
+        // --- JAVASCRIPT: ADMIN LOGIC WITH PARTICLE FIX & SORTING ENHANCEMENTS ---
+
+        // --- VALID ADMIN CREDENTIALS ---
+        const admins = [{
+                username: "admin",
+                password: "cffAdmin2025"
+            }, // Combination 1
+            {
+                username: "godwin",
+                password: "designMaster"
+            }, // Combination 2
+            {
+                username: "teamlead",
+                password: "securePass123"
+            } // Combination 3
+        ];
+        // ---------------------------------
+
+        let currentSortKey = "timestamp"; // Default sort to date
+        let currentSortAsc = false; // Default sort by newest first (descending timestamp)
+
+        function login() {
+            const user = document.getElementById('username');
+            const pass = document.getElementById('password');
+
+            const match = admins.find(a => a.username === user.value.trim() && a.password === pass.value.trim());
+
+            if (match) {
+                localStorage.setItem("isAdmin", "true");
+                localStorage.setItem("adminUser", user.value.trim());
+                showAdmin();
+                // Using console.log instead of alert for better UI flow
+                console.log(`✅ Logged in as ${user.value.trim()}`);
+            } else {
+                console.error("❌ Invalid credentials");
+                // Clear input fields for retry
+                user.value = '';
+                pass.value = '';
+                // Simple alert to inform the user
+                alert("❌ Invalid credentials. Please check the username and password.");
+            }
+        }
+
+        function showAdmin() {
+            // FIX: Hide particles when content is shown
+            document.getElementById('particles-js').style.display = 'none';
+
+            document.getElementById('loginSectionWrapper').style.display = 'none';
+            document.getElementById('adminSection').style.display = 'block';
+
+            // Adjust body styling for content viewing
+            document.body.style.justifyContent = 'flex-start';
+            document.body.style.alignItems = 'flex-start';
+            document.body.style.padding = '40px';
+            document.body.style.overflowY = 'auto'; // Allow scrolling when content is long
+
+            const user = localStorage.getItem("adminUser");
+            document.getElementById('welcomeMsg').textContent = `Welcome, ${user}`;
+            renderSubmissions();
+            // Apply initial sort indicator
+            document.querySelector(`th[data-key="${currentSortKey}"]`).classList.add(currentSortAsc ? 'sort-asc' : 'sort-desc');
+        }
+
+        function logout() {
+            localStorage.removeItem("isAdmin");
+            localStorage.removeItem("adminUser");
+            document.getElementById('adminSection').style.display = 'none';
+
+            // FIX: Show particles again on logout
+            document.getElementById('particles-js').style.display = 'block';
+
+            document.getElementById('loginSectionWrapper').style.display = 'flex';
+
+            // Adjust body styling back to center login screen
+            document.body.style.justifyContent = 'center';
+            document.body.style.alignItems = 'center';
+            document.body.style.padding = '0';
+            document.body.style.overflowY = 'hidden';
+        }
+
+        function getSubmissions() {
+            try {
+                const raw = localStorage.getItem('cffFormSubmissions');
+                return raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                console.error('Failed to parse submissions', e);
+                return [];
+            }
+        }
+
+        function formatDate(ts) {
+            if (!ts) return '—';
+            const d = new Date(ts);
+            return d.toLocaleString();
+        }
+
+        function renderSubmissions(filter = "") {
+            const body = document.getElementById('submissionsBody');
+            const table = document.getElementById('submissionsTable');
+            const empty = document.getElementById('emptyState');
+
+            body.innerHTML = '';
+            let submissions = getSubmissions();
+
+            // Apply filter
+            submissions = submissions.filter(s => {
+                const text = `${s.name} ${s.email} ${s.contactMethod} ${s.location} ${s.age}`.toLowerCase();
+                return text.includes(filter.toLowerCase());
+            });
+
+            // Apply sorting
+            if (currentSortKey) {
+                submissions.sort((a, b) => {
+                    let valA = a[currentSortKey] || "";
+                    let valB = b[currentSortKey] || "";
+                    if (currentSortKey === "timestamp" || currentSortKey === "age") {
+                        valA = a[currentSortKey] || (currentSortKey === "timestamp" ? 0 : "");
+                        valB = b[currentSortKey] || (currentSortKey === "timestamp" ? 0 : "");
+                    }
+                    if (valA < valB) return currentSortAsc ? -1 : 1;
+                    if (valA > valB) return currentSortAsc ? 1 : -1;
+                    return 0;
+                });
+            }
+
+            if (!submissions.length) {
+                empty.style.display = 'block';
+                table.style.display = 'none';
+                return;
+            }
+
+            empty.style.display = 'none';
+            table.style.display = 'table';
+
+            submissions.forEach((s) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+             <td>${s.name || '—'}</td>
+             <td>${s.email || '—'}</td>
+             <td>${s.phone || '—'}</td>
+             <td>${s.location || '—'}</td>
+             <td>${s.age || '—'}</td>
+             <td>${s.contactMethod || '—'}</td>
+             <td>${formatDate(s.timestamp)}</td>
+         `;
+                body.appendChild(tr);
+            });
+        }
+
+        // Event listeners
+        document.getElementById('loginBtn').addEventListener('click', login);
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+        document.getElementById('refreshSubmissions').addEventListener('click', () => renderSubmissions());
+        document.getElementById('searchInput').addEventListener('input', (e) => renderSubmissions(e.target.value));
+
+        // Export JSON
+        document.getElementById('exportBtn').addEventListener('click', () => {
+            const data = localStorage.getItem('cffFormSubmissions');
+            if (data) {
+                const blob = new Blob([data], {
+                    type: "application/json"
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "cff-submissions.json";
+                a.click();
+                URL.revokeObjectURL(url);
+            } else {
+                alert("No submissions found.");
+            }
+        });
+
+        // Export CSV
+        document.getElementById('exportCsvBtn').addEventListener('click', () => {
+            const submissions = getSubmissions();
+            if (!submissions.length) {
+                alert("No submissions found.");
+                return;
+            }
+
+            const headers = ["Name", "Email", "Phone", "Location", "Age group", "Contact method", "Date saved"];
+            const rows = submissions.map(s => [
+                s.name || "",
+                s.email || "",
+                s.phone || "",
+                s.location || "",
+                s.age || "",
+                s.contactMethod || "",
+                formatDate(s.timestamp)
+            ]);
+
+            const csvContent = [headers, ...rows].map(e => e.map(item => `"${item.replace(/"/g, '""')}"`).join(",")).join("\n");
+            const blob = new Blob([csvContent], {
+                type: "text/csv"
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "cff-submissions.csv";
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // Clear submissions
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            // Replaced default confirm() with a basic prompt for safety/compliance
+            const confirmAction = prompt("⚠️ To clear ALL submissions, type 'CONFIRM CLEAR' exactly:");
+            if (confirmAction === "CONFIRM CLEAR") {
+                localStorage.removeItem('cffFormSubmissions');
+                renderSubmissions();
+                alert("All submissions cleared.");
+            } else if (confirmAction !== null) {
+                alert("Clear action canceled or input was incorrect.");
+            }
+        });
+
+        // Column sorting with indicator logic
+        document.querySelectorAll('#submissionsTable th').forEach(th => {
+            th.addEventListener('click', () => {
+                const key = th.getAttribute('data-key');
+
+                // Clear previous classes
+                document.querySelectorAll('#submissionsTable th').forEach(h => {
+                    h.classList.remove('sort-asc', 'sort-desc');
+                });
+
+                if (currentSortKey === key) {
+                    currentSortAsc = !currentSortAsc; // toggle direction
+                } else {
+                    currentSortKey = key;
+                    currentSortAsc = true;
+                }
+
+                // Add new class based on direction
+                th.classList.add(currentSortAsc ? 'sort-asc' : 'sort-desc');
+
+                renderSubmissions(document.getElementById('searchInput').value);
+            });
+        });
+
+        // Auto-login if session exists
+        document.addEventListener('DOMContentLoaded', () => {
+            if (localStorage.getItem("isAdmin") === "true") {
+                showAdmin();
+            } else {
+                document.getElementById('loginSectionWrapper').style.display = 'flex';
+                document.body.style.justifyContent = 'center';
+                document.body.style.alignItems = 'center';
+                document.body.style.padding = '0';
+                document.body.style.overflowY = 'hidden';
+            }
+        });
+    </script>
+</body>
+
+</html>
